@@ -43,7 +43,7 @@ static bool read_optional_regex(Napi::Env env, Napi::Object config, const char* 
     return false;
   }
 
-  *out = value.ToString().Utf8Value();
+  *out = value.As<Napi::String>().Utf8Value();
   return !env.IsExceptionPending();
 }
 
@@ -61,7 +61,7 @@ bool configure_obfuscator(const Napi::CallbackInfo& info, ddwaf_builder builder)
       return false;
     }
 
-    Napi::Object config = info[2].ToObject();
+    Napi::Object config = info[2].As<Napi::Object>();
 
     if (!read_optional_regex(env, config, "obfuscatorKeyRegex", &key_regex_str) ||
         !read_optional_regex(env, config, "obfuscatorValueRegex", &value_regex_str)) {

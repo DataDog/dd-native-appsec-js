@@ -242,7 +242,7 @@ static void set_string_set(const Napi::CallbackInfo& info, const char* property,
   }
 
   Napi::Array items = Napi::Array::New(env, size);
-  if (env.IsExceptionPending()) {
+  if (env.IsExceptionPending() || items.IsEmpty()) {
     return;
   }
 
@@ -253,8 +253,12 @@ static void set_string_set(const Napi::CallbackInfo& info, const char* property,
     }
   }
 
-  Napi::Value set_constructor = env.Global().Get("Set");
-  if (env.IsExceptionPending()) {
+  Napi::Object global = env.Global();
+  if (env.IsExceptionPending() || global.IsEmpty()) {
+    return;
+  }
+  Napi::Value set_constructor = global.Get("Set");
+  if (env.IsExceptionPending() || set_constructor.IsEmpty()) {
     return;
   }
   if (!set_constructor.IsFunction()) {
@@ -263,13 +267,13 @@ static void set_string_set(const Napi::CallbackInfo& info, const char* property,
   }
 
   Napi::Value set = set_constructor.As<Napi::Function>().New({items});
-  if (env.IsExceptionPending()) {
+  if (env.IsExceptionPending() || set.IsEmpty()) {
     return;
   }
 
   // A replaced Set may return a non-Set; require callable has() for membership tests.
   Napi::Value has = set.IsObject() ? set.As<Napi::Object>().Get("has") : env.Undefined();
-  if (env.IsExceptionPending()) {
+  if (env.IsExceptionPending() || has.IsEmpty()) {
     return;
   }
   if (!has.IsFunction()) {

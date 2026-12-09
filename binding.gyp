@@ -19,7 +19,7 @@
       "src/waf_configuration.cpp",
       "src/waf_initialization.cpp"
     ],
-    "defines": [ "NAPI_DISABLE_CPP_EXCEPTIONS" ],
+    "defines": [ "NAPI_DISABLE_CPP_EXCEPTIONS", "NODE_API_SWALLOW_UNTHROWABLE_EXCEPTIONS" ],
     "xcode_settings": {
       "MACOSX_DEPLOYMENT_TARGET": "14.2.1",
     },
