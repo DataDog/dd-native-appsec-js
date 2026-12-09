@@ -60,28 +60,31 @@ describe('worker threads', () => {
 
   // Terminating a worker makes N-API calls fail while native code still runs. That used to
   // abort the whole process from node-addon-api instead of only stopping the worker.
-  it('should not abort the process when a worker is terminated during WAF calls', () => {
+  it('should not abort the process when a worker is terminated during WAF calls', function () {
+    this.timeout(15000)
+
+    const workerCode = `
+      const { DDWAF } = require(${JSON.stringify(path.join(__dirname, '..'))})
+      const rules = require(${JSON.stringify(path.join(__dirname, 'rules.json'))})
+      const data = {}
+      for (let i = 0; i < 300; i++) data['k' + i] = [{ value: 'value_attack', number: i, flag: true }]
+      require('worker_threads').parentPort.postMessage('ready')
+      for (;;) {
+        const waf = new DDWAF(rules, 'recommended', { obfuscatorKeyRegex: 'password' })
+        waf.createOrUpdateConfig(rules, 'extra')
+        const context = waf.createContext()
+        context.run({ value_attack: data }, 1e9)
+        const subcontext = context.createSubcontext()
+        subcontext.run({ value_attack: 'whatev' }, 1e9)
+        subcontext.dispose()
+        waf.removeConfig('extra')
+        context.dispose()
+        waf.dispose()
+      }
+    `
     const script = `
       const { Worker } = require('worker_threads')
-      const code = \`
-        const { DDWAF } = require(${JSON.stringify(path.join(__dirname, '..'))})
-        const rules = require(${JSON.stringify(path.join(__dirname, 'rules.json'))})
-        const data = {}
-        for (let i = 0; i < 300; i++) data['k' + i] = [{ value: 'value_attack', number: i, flag: true }]
-        require('worker_threads').parentPort.postMessage('ready')
-        for (;;) {
-          const waf = new DDWAF(rules, 'recommended', { obfuscatorKeyRegex: 'password' })
-          waf.createOrUpdateConfig(rules, 'extra')
-          const context = waf.createContext()
-          context.run({ value_attack: data }, 1e9)
-          const subcontext = context.createSubcontext()
-          subcontext.run({ value_attack: 'whatev' }, 1e9)
-          subcontext.dispose()
-          waf.removeConfig('extra')
-          context.dispose()
-          waf.dispose()
-        }
-      \`
+      const code = ${JSON.stringify(workerCode)}
       let remaining = 50
       function next () {
         if (remaining-- === 0) return
@@ -91,6 +94,7 @@ describe('worker threads', () => {
       next()
     `
     const child = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8' })
-    assert.strictEqual(child.status, 0, child.stderr.split('\n').find(line => /FATAL/.test(line)))
+    const fatalLine = child.stderr.split('\n').find(line => /FATAL/.test(line))
+    assert.strictEqual(child.status, 0, fatalLine || child.stderr || `signal: ${child.signal}`)
   })
 })

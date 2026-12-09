@@ -67,8 +67,18 @@ Napi::Value DDWAF::createContext(const Napi::CallbackInfo& info) {
     return env.Null();
   }
   mlog("Create context");
-  Napi::Object context = env.GetInstanceData<AddonData>()->context_constructor.New({});
+  AddonData* addon_data = env.GetInstanceData<AddonData>();
+  if (addon_data == nullptr) {
+    return env.Null();
+  }
+  Napi::Object context = addon_data->context_constructor.New({});
+  if (context.IsEmpty()) {
+    return env.Null();
+  }
   DDWAFContext* raw = Napi::ObjectWrap<DDWAFContext>::Unwrap(context);
+  if (raw == nullptr) {
+    return env.Null();
+  }
   if (!raw->init(this->_handle)) {
     Napi::Error::New(env, "Could not create context").ThrowAsJavaScriptException();
     return env.Null();
@@ -86,5 +96,7 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
   return exports;
 }
 
-// Register and initialize native add-on
-NODE_API_MODULE(NODE_GYP_MODULE_NAME, Init)
+// Export napi_register_module_v1 so prebuilds built against Node 18.0.0 headers work across worker threads.
+NAPI_MODULE_INIT() {
+  return Napi::RegisterModule(env, exports, Init);
+}
