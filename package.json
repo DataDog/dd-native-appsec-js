@@ -7,7 +7,6 @@
   "libddwaf_version": "2.2.0",
   "scripts": {
     "rebuild": "node-gyp rebuild",
-    "postrebuild": "node scripts/postrebuild",
     "lint": "eslint .",
     "test": "mocha",
     "licenses": "node scripts/check_licenses.js"

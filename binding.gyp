@@ -25,8 +25,10 @@
     },
     "conditions": [
       ["OS == 'linux'", {
-        "libraries": ["-lm"],
-        'ldflags': ['-Wl,--rpath=\$$ORIGIN']
+        "libraries": ["-lm", "-ldl"],
+        # Static libddwaf, with its symbols hidden: a shared libddwaf.so would be replaced by
+        # any other copy already loaded in the process, since all copies have the same soname.
+        "ldflags": ["-Wl,--exclude-libs,ALL", "-Wl,--strip-debug"]
       }],
       ["OS == 'win'", {
         "libraries": ["Ws2_32.lib"],
