@@ -61,7 +61,7 @@ describe('worker threads', () => {
   // Terminating a worker makes N-API calls fail while native code still runs. That used to
   // abort the whole process from node-addon-api instead of only stopping the worker.
   it('should not abort the process when a worker is terminated during WAF calls', function () {
-    this.timeout(15000)
+    this.timeout(20000)
 
     const workerCode = `
       const { DDWAF } = require(${JSON.stringify(path.join(__dirname, '..'))})
@@ -93,8 +93,8 @@ describe('worker threads', () => {
       }
       next()
     `
-    const child = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8' })
-    const fatalLine = child.stderr.split('\n').find(line => /FATAL/.test(line))
-    assert.strictEqual(child.status, 0, fatalLine || child.stderr || `signal: ${child.signal}`)
+    const child = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 15000 })
+    const fatalLine = (child.stderr || '').split('\n').find(line => /FATAL/.test(line))
+    assert.strictEqual(child.status, 0, fatalLine || child.stderr || child.error?.message || `signal: ${child.signal}`)
   })
 })
