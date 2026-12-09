@@ -120,7 +120,8 @@ ddwaf_object* to_ddwaf_object_object(
   }
 
   Napi::Array properties = obj.GetPropertyNames();
-  if (env.IsExceptionPending()) {
+  // A terminating worker makes N-API calls fail with an empty result and no pending exception.
+  if (env.IsExceptionPending() || properties.IsEmpty()) {
     mlog("Exception pending");
     ddwaf_object_set_invalid(object);
     return nullptr;
@@ -257,11 +258,11 @@ ddwaf_object* to_ddwaf_object(
   }
   if (val.IsNumber()) {
     mlog("creating Number");
-    return ddwaf_object_set_float(object, val.ToNumber().DoubleValue());
+    return ddwaf_object_set_float(object, val.As<Napi::Number>().DoubleValue());
   }
   if (val.IsBoolean()) {
     mlog("creating Boolean");
-    bool boolValue = val.ToBoolean().Value();
+    bool boolValue = val.As<Napi::Boolean>().Value();
     return ddwaf_object_set_bool(object, boolValue);
   }
   if (val.IsFunction()) {
@@ -278,7 +279,7 @@ ddwaf_object* to_ddwaf_object(
     }
     mlog("creating Array");
     auto result =
-      to_ddwaf_object_array(object, env, val.ToObject().As<Napi::Array>(), depth + 1, lim, ignoreToJson, stack,
+      to_ddwaf_object_array(object, env, val.As<Napi::Array>(), depth + 1, lim, ignoreToJson, stack,
                             metrics, alloc);
     stack->pop();
     return result;
@@ -292,8 +293,8 @@ ddwaf_object* to_ddwaf_object(
       return ddwaf_object_set_invalid(object);
     }
     mlog("creating Object");
-    auto result = to_ddwaf_object_object(object, env, val.ToObject(), depth + 1, lim, ignoreToJson, stack, metrics,
-                                        alloc);
+    auto result = to_ddwaf_object_object(object, env, val.As<Napi::Object>(), depth + 1, lim, ignoreToJson, stack,
+                                        metrics, alloc);
     stack->pop();
     return result;
   }
@@ -305,6 +306,10 @@ static constexpr napi_property_attributes OWN_DATA_PROPERTY_ATTRIBUTES =
     static_cast<napi_property_attributes>(napi_writable | napi_enumerable | napi_configurable);
 
 static bool define_own_property(Napi::Object target, const Napi::PropertyDescriptor& descriptor) {
+  // An empty target comes from a failed N-API call; using it would abort the process.
+  if (target.IsEmpty()) {
+    return false;
+  }
   Napi::Env env = target.Env();
   if (env.IsExceptionPending()) {
     return false;
