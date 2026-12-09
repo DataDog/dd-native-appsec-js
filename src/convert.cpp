@@ -38,7 +38,7 @@ ddwaf_object* to_ddwaf_object_array(
 ) {
   if (!ignoreToJSON) {
     Napi::Value toJSON = arr.Get("toJSON");
-    if (env.IsExceptionPending()) {
+    if (env.IsExceptionPending() || toJSON.IsEmpty()) {
       mlog("Exception pending");
       ddwaf_object_set_invalid(object);
       return nullptr;
@@ -48,6 +48,9 @@ ddwaf_object* to_ddwaf_object_array(
       if (env.IsExceptionPending()) {
         mlog("Exception pending");
         env.GetAndClearPendingException();
+        return ddwaf_object_set_invalid(object);
+      }
+      if (toJSONResult.IsEmpty()) {
         return ddwaf_object_set_invalid(object);
       }
       return to_ddwaf_object(object, env, toJSONResult, depth, lim, true, stack, metrics, alloc);
@@ -71,8 +74,8 @@ ddwaf_object* to_ddwaf_object_array(
   }
 
   for (uint32_t i = 0; i < len; ++i) {
-    Napi::Value item  = arr.Get(i);
-    if (env.IsExceptionPending()) {
+    Napi::Value item = arr.Get(i);
+    if (env.IsExceptionPending() || item.IsEmpty()) {
       mlog("Exception pending");
       break;
     }
@@ -103,7 +106,7 @@ ddwaf_object* to_ddwaf_object_object(
 ) {
   if (!ignoreToJSON) {
     Napi::Value toJSON = obj.Get("toJSON");
-    if (env.IsExceptionPending()) {
+    if (env.IsExceptionPending() || toJSON.IsEmpty()) {
       mlog("Exception pending");
       ddwaf_object_set_invalid(object);
       return nullptr;
@@ -115,12 +118,16 @@ ddwaf_object* to_ddwaf_object_object(
         env.GetAndClearPendingException();
         return ddwaf_object_set_invalid(object);
       }
+      if (toJSONResult.IsEmpty()) {
+        return ddwaf_object_set_invalid(object);
+      }
       return to_ddwaf_object(object, env, toJSONResult, depth, lim, true, stack, metrics, alloc);
     }
   }
 
   Napi::Array properties = obj.GetPropertyNames();
-  if (env.IsExceptionPending()) {
+  // A terminating worker makes N-API calls fail with an empty result and no pending exception.
+  if (env.IsExceptionPending() || properties.IsEmpty()) {
     mlog("Exception pending");
     ddwaf_object_set_invalid(object);
     return nullptr;
@@ -144,7 +151,7 @@ ddwaf_object* to_ddwaf_object_object(
   for (uint32_t i = 0; i < len; ++i) {
     mlog("Getting properties");
     Napi::Value keyV = properties.Get(i);
-    if (env.IsExceptionPending()) {
+    if (env.IsExceptionPending() || keyV.IsEmpty()) {
       mlog("Exception pending");
       break;
     }
@@ -160,7 +167,7 @@ ddwaf_object* to_ddwaf_object_object(
     }
 
     Napi::Value valV = obj.Get(keyV);
-    if (env.IsExceptionPending()) {
+    if (env.IsExceptionPending() || valV.IsEmpty()) {
       mlog("Exception pending");
       break;
     }
@@ -235,7 +242,7 @@ ddwaf_object* to_ddwaf_object(
   ddwaf_allocator alloc
 ) {
   mlog("starting to convert an object");
-  if (env.IsExceptionPending()) {
+  if (env.IsExceptionPending() || val.IsEmpty()) {
     mlog("Exception pending");
     return ddwaf_object_set_invalid(object);
   }
@@ -257,11 +264,11 @@ ddwaf_object* to_ddwaf_object(
   }
   if (val.IsNumber()) {
     mlog("creating Number");
-    return ddwaf_object_set_float(object, val.ToNumber().DoubleValue());
+    return ddwaf_object_set_float(object, val.As<Napi::Number>().DoubleValue());
   }
   if (val.IsBoolean()) {
     mlog("creating Boolean");
-    bool boolValue = val.ToBoolean().Value();
+    bool boolValue = val.As<Napi::Boolean>().Value();
     return ddwaf_object_set_bool(object, boolValue);
   }
   if (val.IsFunction()) {
@@ -278,7 +285,7 @@ ddwaf_object* to_ddwaf_object(
     }
     mlog("creating Array");
     auto result =
-      to_ddwaf_object_array(object, env, val.ToObject().As<Napi::Array>(), depth + 1, lim, ignoreToJson, stack,
+      to_ddwaf_object_array(object, env, val.As<Napi::Array>(), depth + 1, lim, ignoreToJson, stack,
                             metrics, alloc);
     stack->pop();
     return result;
@@ -292,8 +299,8 @@ ddwaf_object* to_ddwaf_object(
       return ddwaf_object_set_invalid(object);
     }
     mlog("creating Object");
-    auto result = to_ddwaf_object_object(object, env, val.ToObject(), depth + 1, lim, ignoreToJson, stack, metrics,
-                                        alloc);
+    auto result = to_ddwaf_object_object(object, env, val.As<Napi::Object>(), depth + 1, lim, ignoreToJson, stack,
+                                        metrics, alloc);
     stack->pop();
     return result;
   }
@@ -305,6 +312,10 @@ static constexpr napi_property_attributes OWN_DATA_PROPERTY_ATTRIBUTES =
     static_cast<napi_property_attributes>(napi_writable | napi_enumerable | napi_configurable);
 
 static bool define_own_property(Napi::Object target, const Napi::PropertyDescriptor& descriptor) {
+  // An empty target comes from a failed N-API call; using it would abort the process.
+  if (target.IsEmpty()) {
+    return false;
+  }
   Napi::Env env = target.Env();
   if (env.IsExceptionPending()) {
     return false;
@@ -318,10 +329,16 @@ static bool define_own_property(Napi::Object target, const Napi::PropertyDescrip
 }
 
 bool define_own_property(Napi::Object target, const Napi::Name& name, Napi::Value value) {
+  if (name.IsEmpty() || value.IsEmpty()) {
+    return false;
+  }
   return define_own_property(target, Napi::PropertyDescriptor::Value(name, value, OWN_DATA_PROPERTY_ATTRIBUTES));
 }
 
 bool define_own_property(Napi::Object target, const char* name, Napi::Value value) {
+  if (value.IsEmpty()) {
+    return false;
+  }
   return define_own_property(target, Napi::PropertyDescriptor::Value(name, value, OWN_DATA_PROPERTY_ATTRIBUTES));
 }
 
@@ -339,7 +356,7 @@ Napi::Value from_ddwaf_object(const ddwaf_object *object, Napi::Env env) {
   if (ddwaf_object_is_map(object)) {
     size_t size = ddwaf_object_get_size(object);
     Napi::Object obj = Napi::Object::New(env);
-    if (env.IsExceptionPending()) {
+    if (env.IsExceptionPending() || obj.IsEmpty()) {
       mlog("Exception pending");
       return env.Undefined();
     }
@@ -360,12 +377,12 @@ Napi::Value from_ddwaf_object(const ddwaf_object *object, Napi::Env env) {
       }
 
       Napi::String k = Napi::String::New(env, key_str, key_length);
-      if (env.IsExceptionPending()) {
+      if (env.IsExceptionPending() || k.IsEmpty()) {
         mlog("Exception pending");
         return env.Undefined();
       }
       Napi::Value v = from_ddwaf_object(value, env);
-      if (env.IsExceptionPending()) {
+      if (env.IsExceptionPending() || v.IsEmpty()) {
         mlog("Exception pending");
         return env.Undefined();
       }
@@ -380,7 +397,7 @@ Napi::Value from_ddwaf_object(const ddwaf_object *object, Napi::Env env) {
     size_t size = ddwaf_object_get_size(object);
     Napi::Array arr = Napi::Array::New(env, size);
 
-    if (env.IsExceptionPending()) {
+    if (env.IsExceptionPending() || arr.IsEmpty()) {
       mlog("Exception pending");
       return env.Undefined();
     }
@@ -392,7 +409,7 @@ Napi::Value from_ddwaf_object(const ddwaf_object *object, Napi::Env env) {
         continue;
       }
       Napi::Value v = from_ddwaf_object(e, env);
-      if (env.IsExceptionPending()) {
+      if (env.IsExceptionPending() || v.IsEmpty()) {
         mlog("Exception pending");
         return env.Undefined();
       }

@@ -81,8 +81,18 @@ Napi::Value DDWAFContext::createSubcontext(const Napi::CallbackInfo& info) {
   }
 
   mlog("Create subcontext");
-  Napi::Object subcontext = env.GetInstanceData<AddonData>()->subcontext_constructor.New({});
+  AddonData* addon_data = env.GetInstanceData<AddonData>();
+  if (addon_data == nullptr) {
+    return env.Null();
+  }
+  Napi::Object subcontext = addon_data->subcontext_constructor.New({});
+  if (subcontext.IsEmpty()) {
+    return env.Null();
+  }
   DDWAFSubcontext* raw = Napi::ObjectWrap<DDWAFSubcontext>::Unwrap(subcontext);
+  if (raw == nullptr) {
+    return env.Null();
+  }
   if (!raw->init(this->_context, this->_alloc)) {
     Napi::Error::New(env, "Could not create subcontext").ThrowAsJavaScriptException();
     return env.Null();
@@ -103,7 +113,10 @@ Napi::Object DDWAFContext::Init(Napi::Env env, Napi::Object exports) {
     InstanceAccessor("disposed", &DDWAFContext::GetDisposed, nullptr, napi_enumerable),
   });
 
-  env.GetInstanceData<AddonData>()->context_constructor = Napi::Persistent(func);
+  AddonData* addon_data = env.GetInstanceData<AddonData>();
+  if (addon_data != nullptr && !func.IsEmpty()) {
+    addon_data->context_constructor = Napi::Persistent(func);
+  }
   return exports;
 }
 
@@ -177,6 +190,9 @@ Napi::Object DDWAFSubcontext::Init(Napi::Env env, Napi::Object exports) {
     InstanceAccessor("disposed", &DDWAFSubcontext::GetDisposed, nullptr, napi_enumerable),
   });
 
-  env.GetInstanceData<AddonData>()->subcontext_constructor = Napi::Persistent(func);
+  AddonData* addon_data = env.GetInstanceData<AddonData>();
+  if (addon_data != nullptr && !func.IsEmpty()) {
+    addon_data->subcontext_constructor = Napi::Persistent(func);
+  }
   return exports;
 }

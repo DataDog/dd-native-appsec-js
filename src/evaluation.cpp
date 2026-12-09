@@ -242,7 +242,7 @@ bool validate_run_args(const Napi::CallbackInfo& info, const char* disposed_mess
     return false;
   }
 
-  *timeout = info[1].ToNumber().Int64Value();
+  *timeout = info[1].As<Napi::Number>().Int64Value();
   if (*timeout <= 0) {
     Napi::TypeError::New(env, "Timeout argument must be greater than 0").ThrowAsJavaScriptException();
     return false;
