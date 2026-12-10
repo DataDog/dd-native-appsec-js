@@ -13,7 +13,7 @@ const arch = process.env.ARCH || os.arch()
 const libNames = {
   darwin: 'libddwaf.a',
   win32: 'ddwaf_static.lib',
-  linux: 'libddwaf.a'
+  linux: 'libddwaf.so'
 }
 
 const dirNames = {
@@ -45,5 +45,6 @@ const basename = path.join(__dirname, '..', 'libddwaf', dirname)
 
 module.exports = {
   includePath: path.join(basename, 'include').split('\\').join('\\\\'),
-  libPath: path.join(basename, 'lib', libName).split('\\').join('\\\\')
+  libPath: path.join(basename, 'lib', libName).split('\\').join('\\\\'),
+  libName
 }
