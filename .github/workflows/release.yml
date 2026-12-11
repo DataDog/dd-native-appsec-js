@@ -40,12 +40,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       - run: npm pack
-      - uses: codex-team/action-nodejs-package-info@91c20c2872fd5d1a6fe97d606d9dcb6553696185 # v1.1
-        id: package
+      - id: pkg
+        run: |
+          content=$(tr '\n' ' ' < ./package.json)
+          echo "json=$content" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: datadog-native-appsec-${{ steps.package.outputs.version }}.tgz
-          path: datadog-native-appsec-${{ steps.package.outputs.version }}.tgz
+          name: datadog-native-appsec-${{ fromJson(steps.pkg.outputs.json).version }}.tgz
+          path: datadog-native-appsec-${{ fromJson(steps.pkg.outputs.json).version }}.tgz
 
   create_release:
     needs: pack
@@ -55,18 +57,20 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: codex-team/action-nodejs-package-info@91c20c2872fd5d1a6fe97d606d9dcb6553696185 # v1.1
-        id: package
+      - id: pkg
+        run: |
+          content=$(tr '\n' ' ' < ./package.json)
+          echo "json=$content" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: datadog-native-appsec-${{ steps.package.outputs.version }}.tgz
+          name: datadog-native-appsec-${{ fromJson(steps.pkg.outputs.json).version }}.tgz
       - uses: actions/create-release@0cb9c9b65d5d1901c1f53e5e66eaf4afd303e70e # v1
         id: create_release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tag_name: v${{ steps.package.outputs.version }}
-          release_name: ${{ steps.package.outputs.version }}
+          tag_name: v${{ fromJson(steps.pkg.outputs.json).version }}
+          release_name: ${{ fromJson(steps.pkg.outputs.json).version }}
           body: |
             Release
       - uses: actions/upload-release-asset@e8f9f06c4b078e705bd2ea027f0926603fc9b4d5 # v1
@@ -74,8 +78,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: ./datadog-native-appsec-${{ steps.package.outputs.version }}.tgz
-          asset_name: datadog-native-appsec-${{ steps.package.outputs.version }}.tgz
+          asset_path: ./datadog-native-appsec-${{ fromJson(steps.pkg.outputs.json).version }}.tgz
+          asset_name: datadog-native-appsec-${{ fromJson(steps.pkg.outputs.json).version }}.tgz
           asset_content_type: application/tar+gzip
 
   publish:
@@ -88,13 +92,15 @@ jobs:
       NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: codex-team/action-nodejs-package-info@91c20c2872fd5d1a6fe97d606d9dcb6553696185 # v1.1
-        id: package
+      - id: pkg
+        run: |
+          content=$(tr '\n' ' ' < ./package.json)
+          echo "json=$content" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: datadog-native-appsec-${{ steps.package.outputs.version }}.tgz
+          name: datadog-native-appsec-${{ fromJson(steps.pkg.outputs.json).version }}.tgz
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
-      - run: npm publish ./datadog-native-appsec-${{ steps.package.outputs.version }}.tgz
+      - run: npm publish ./datadog-native-appsec-${{ fromJson(steps.pkg.outputs.json).version }}.tgz
